@@ -41,7 +41,11 @@ def load_model():
     )
 
     model = resnet50(weights=None)
-    model.fc = nn.Linear(model.fc.in_features, len(CLASS_NAMES))
+    # Wrapped in nn.Sequential to match fc.1.weight and fc.1.bias in state_dict
+    model.fc = nn.Sequential(
+        nn.Dropout(p=0.5),
+        nn.Linear(model.fc.in_features, len(CLASS_NAMES)),
+    )
 
     state_dict = torch.load(model_path, map_location=DEVICE)
     model.load_state_dict(state_dict)

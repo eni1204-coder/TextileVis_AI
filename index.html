@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Textile Defect Detection — ResNet-50</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      background: #f4f6f9;
+      color: #1e293b;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 620px;
+      border-radius: 14px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+      padding: 32px;
+    }
+    h1 { font-size: 1.5rem; margin-bottom: 6px; color: #0f172a; }
+    .subtitle { font-size: 0.92rem; color: #64748b; margin-bottom: 24px; }
+    .drop-zone {
+      border: 2px dashed #94a3b8;
+      border-radius: 10px;
+      padding: 36px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      background: #f8fafc;
+    }
+    .drop-zone.dragover { border-color: #2563eb; background: #eff6ff; }
+    .drop-zone p { color: #475569; font-size: 0.95rem; margin-bottom: 8px; }
+    .drop-zone span { font-size: 0.8rem; color: #94a3b8; }
+    #fileInput { display: none; }
+    .preview-container {
+      margin-top: 20px;
+      display: none;
+      text-align: center;
+    }
+    #previewImg {
+      max-width: 100%;
+      max-height: 280px;
+      border-radius: 8px;
+      border: 1px solid #e2e8f0;
+      object-fit: contain;
+    }
+    .btn-row {
+      margin-top: 18px;
+      display: flex;
+      gap: 12px;
+    }
+    button {
+      flex: 1;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-primary:disabled { background: #93c5fd; cursor: not-allowed; }
+    .btn-secondary { background: #e2e8f0; color: #334155; }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .result-box {
+      margin-top: 22px;
+      padding: 18px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      display: none;
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .badge.normal { background: #dcfce7; color: #166534; }
+    .badge.defective { background: #fee2e2; color: #991b1b; }
+    .bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0 6px;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+    .meta { font-size: 0.8rem; color: #64748b; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>🧵 Textile Defect Detection</h1>
+    <p class="subtitle">Automated Fabric Inspection Prototype • ResNet-50 (ImageNet-1K V2, 224×224)</p>
+
+    <div class="drop-zone" id="dropZone">
+      <p><strong>Click to upload</strong> or drag and drop a fabric image here</p>
+      <span>Supports JPG, PNG, WEBP • Classified as Normal or Defective</span>
+      <input type="file" id="fileInput" accept="image/*" />
+    </div>
+
+    <div class="preview-container" id="previewContainer">
+      <img id="previewImg" alt="Fabric preview" />
+      <div class="btn-row">
+        <button class="btn-primary" id="analyzeBtn">Inspect Fabric</button>
+        <button class="btn-secondary" id="clearBtn">Clear</button>
+      </div>
+    </div>
+
+    <div class="result-box" id="resultBox">
+      <div id="statusBadge" class="badge"></div>
+      <div style="display:flex; justify-content:space-between; font-size:0.9rem;">
+        <span>Confidence Score</span>
+        <strong id="confidenceText">0%</strong>
+      </div>
+      <div class="bar-bg">
+        <div id="confidenceBar" class="bar-fill" style="width:0%;"></div>
+      </div>
+      <p class="meta" id="metaNote"></p>
+    </div>
+  </div>
+
+  <script>
+    // Set this to your backend endpoint when ready (e.g., "http://localhost:5000/predict")
+    const API_ENDPOINT = "";
+
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const previewContainer = document.getElementById("previewContainer");
+    const previewImg = document.getElementById("previewImg");
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const resultBox = document.getElementById("resultBox");
+    const statusBadge = document.getElementById("statusBadge");
+    const confidenceText = document.getElementById("confidenceText");
+    const confidenceBar = document.getElementById("confidenceBar");
+    const metaNote = document.getElementById("metaNote");
+
+    let selectedFile = null;
+
+    dropZone.addEventListener("click", () => fileInput.click());
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length) handleFile(fileInput.files[0]);
+    });
+
+    function handleFile(file) {
+      if (!file.type.startsWith("image/")) return;
+      selectedFile = file;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        previewImg.src = e.target.result;
+        previewContainer.style.display = "block";
+        resultBox.style.display = "none";
+      };
+      reader.readAsDataURL(file);
+    }
+
+    clearBtn.addEventListener("click", () => {
+      selectedFile = null;
+      fileInput.value = "";
+      previewContainer.style.display = "none";
+      resultBox.style.display = "none";
+    });
+
+    analyzeBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      analyzeBtn.disabled = true;
+      analyzeBtn.textContent = "Analyzing...";
+
+      try {
+        let prediction = "";
+        let confidence = 0;
+
+        if (API_ENDPOINT) {
+          const formData = new FormData();
+          formData.append("file", selectedFile);
+          const res = await fetch(API_ENDPOINT, { method: "POST", body: formData });
+          const data = await res.json();
+          prediction = data.label;          // "Normal" or "Defective"
+          confidence = data.confidence;     // 0 to 100
+          metaNote.textContent = "Live inference from PyTorch ResNet-50 backend.";
+        } else {
+          // Demo mode fallback before backend is connected
+          await new Promise((r) => setTimeout(r, 700));
+          const isDefective = Math.random() > 0.45;
+          prediction = isDefective ? "Defective" : "Normal";
+          confidence = (82 + Math.random() * 16).toFixed(1);
+          metaNote.textContent = "Demo preview mode — connect API_ENDPOINT to your trained ResNet-50 model for live predictions.";
+        }
+
+        const isDef = prediction.toLowerCase() === "defective";
+        statusBadge.textContent = isDef ? "⚠ Defective Fabric" : "✓ Normal Fabric";
+        statusBadge.className = "badge " + (isDef ? "defective" : "normal");
+        confidenceText.textContent = confidence + "%";
+        confidenceBar.style.width = confidence + "%";
+        confidenceBar.style.background = isDef ? "#dc2626" : "#16a34a";
+        resultBox.style.display = "block";
+      } catch (err) {
+        alert("Could not connect to the inference server. Check API_ENDPOINT.");
+      } finally {
+        analyzeBtn.disabled = false;
+        analyzeBtn.textContent = "Inspect Fabric";
+      }
+    });
+  </script>
+</body>
+</html>

@@ -31,9 +31,9 @@ def analyze_fabric(image: Image.Image) -> tuple[str, float, str, dict]:
 
 
 def main() -> None:
-    st.set_page_config(page_title="TexiInspect AI", layout="centered")
-    st.title("TexiInspect AI")
-    st.write("Upload a fabric image to detect defects, dominant color, and recommended actions.")
+    st.set_page_config(page_title="TextileVis AI", layout="centered")
+    st.title("TextileVis AI")
+    st.write("Upload a fabric image to get the detection of the defects, dominant color, and recommended actions.")
 
     uploaded_file = st.file_uploader(
         "Choose a fabric image",

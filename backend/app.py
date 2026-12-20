@@ -42,7 +42,7 @@ def main() -> None:
 
     if uploaded_file is not None:
         image = Image.open(uploaded_file).convert("RGB")
-        st.image(image, caption="Uploaded Fabric Image", use_container_width=True)
+        st.image(image, caption="Uploaded Fabric Image", width="stretch")
 
         if st.button("Analyze Fabric", type="primary"):
             with st.spinner("Analyzing fabric..."):
@@ -76,4 +76,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-  
+
+

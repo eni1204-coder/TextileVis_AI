@@ -1,69 +1,10 @@
-from pathlib import Path
 import numpy as np
 from PIL import Image
 from sklearn.cluster import KMeans
 import streamlit as st
-import torch
-import torch.nn as nn
-from torchvision import transforms
-from torchvision.models import ResNet50_Weights, resnet50
 
+from model import predict_defect
 from recommendations import get_recommendation
-
-# Class mapping aligned with the dataset and recommendation keys
-CLASS_NAMES = [
-    "needle mark",
-    "hole",
-    "missing yarn",
-    "stain",
-]
-
-MODEL_PATH = Path("model.pth")
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-# Standard ResNet-50 normalization from torchvision weights
-WEIGHTS = ResNet50_Weights.DEFAULT
-INFER_TRANSFORM = transforms.Compose([
-    transforms.Resize((224, 224)),
-    transforms.ToTensor(),
-    transforms.Normalize(
-        mean=WEIGHTS.transforms().mean,
-        std=WEIGHTS.transforms().std,
-    ),
-])
-
-
-@st.cache_resource
-def load_model():
-    """Load fine-tuned ResNet-50 weights if model.pth exists."""
-    if not MODEL_PATH.exists():
-        return None
-
-    model = resnet50(weights=None)
-    model.fc = nn.Linear(model.fc.in_features, len(CLASS_NAMES))
-    state_dict = torch.load(MODEL_PATH, map_location=DEVICE)
-    model.load_state_dict(state_dict)
-    model.to(DEVICE)
-    model.eval()
-    return model
-
-
-def predict_defect(image: Image.Image) -> tuple[str, float]:
-    """
-    Predict fabric defect class and confidence score using ResNet-50.
-    Falls back to a placeholder prediction if model.pth is not found.
-    """
-    model = load_model()
-    if model is None:
-        return "hole", 0.95
-
-    tensor = INFER_TRANSFORM(image.convert("RGB")).unsqueeze(0).to(DEVICE)
-    with torch.no_grad():
-        logits = model(tensor)
-        probs = torch.softmax(logits, dim=1)
-        confidence, pred_idx = torch.max(probs, dim=1)
-
-    return CLASS_NAMES[pred_idx.item()], float(confidence.item())
 
 
 def predict_color(image: Image.Image) -> str:
@@ -93,12 +34,6 @@ def main() -> None:
     st.set_page_config(page_title="TexiInspect AI", layout="centered")
     st.title("TexiInspect AI")
     st.write("Upload a fabric image to detect defects, dominant color, and recommended actions.")
-
-    if not MODEL_PATH.exists():
-        st.info(
-            "No trained `model.pth` found in the app directory. "
-            "Running with the placeholder defect prediction (`hole`, 95%)."
-        )
 
     uploaded_file = st.file_uploader(
         "Choose a fabric image",
@@ -141,3 +76,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+  
